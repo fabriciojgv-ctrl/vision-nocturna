@@ -160,7 +160,7 @@ input[type=text]{width:100%;font:16px system-ui,sans-serif;color:var(--ink);back
   <div class="tog">Interfaz roja (protege tu visión nocturna)<button class="sw" id="redSw"></button></div>
   <div class="tog">Modo directo (máxima velocidad)<button class="sw" id="directSw"></button></div>
   <p class="note">Apágalo para ver con reducción de ruido y modo "Falso color" en vivo (más lento). Fotos y videos siempre salen procesados.</p>
-  <div class="tog">Modo rápido (imagen fluida, menos estela)<button class="sw" id="fastSw"></button></div>
+  <div class="tog">Modo rápido (fuerza 30 fps en lo oscuro: más fluido pero más oscuro)<button class="sw" id="fastSw"></button></div>
   <div class="tog">Mantener pantalla encendida<button class="sw" id="wakeSw"></button></div>
   <button class="wide" id="resetBtn">Restablecer ajustes de imagen</button>
   <p class="note">Toca la imagen para ocultar/mostrar los botones. Pellizca con dos dedos para zoom. Doble toque: quitar zoom.</p>
@@ -435,6 +435,7 @@ async function startCam(id){
     try{v.frameRate.min=24;stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});}
     catch(e2){delete v.frameRate.min;stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});}}
   track=stream.getVideoTracks()[0];vid.srcObject=stream;await vid.play();
+  if(S.fast){try{await stream.getVideoTracks()[0].applyConstraints({frameRate:{min:30,ideal:30,max:30}});}catch(e){try{await stream.getVideoTracks()[0].applyConstraints({frameRate:{exact:30}});}catch(e2){}}}
   caps=track.getCapabilities?track.getCapabilities():{};torchOn=false;fresh=true;bg=null;
   try{cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!skipLens(d.label));}catch(e){cams=[];}
   buildHw();buildLenses();$('#torchBtn').classList.remove('on');
