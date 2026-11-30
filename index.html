@@ -168,17 +168,17 @@ input[type=text]{width:100%;font:16px system-ui,sans-serif;color:var(--ink);back
 {
 const $ = s => document.querySelector(s);
 const cv = $('#view'), vid = $('#vid');
-const IMG = {mode:1, gain:6, gamma:1.6, contrast:1.15, stack:3, denoise:0.3, sharpen:0.25, zoom:1, auto:true};
-const DEF = {...IMG, red:false, wake:true, big:true, stamp:true, gps:true, label:'', compass:true, sens:60, recSecs:20, siren:true, alarmRec:true, alarmPhoto:true, fast:true, v:2};
+const IMG = {mode:1, gain:6, gamma:1.6, contrast:1.15, stack:2, denoise:0.3, sharpen:0.25, zoom:1, auto:true};
+const DEF = {...IMG, red:false, wake:true, big:true, stamp:true, gps:true, label:'', compass:true, sens:60, recSecs:20, siren:true, alarmRec:true, alarmPhoto:true, fast:true, v:3};
 let S = {...DEF};
-try { const o=JSON.parse(localStorage.getItem('nv-settings') || '{}'); if(!o.v||o.v<2){ if(o.stack>3)o.stack=3; o.v=2; } Object.assign(S, o); } catch (e) {}
+try { const o=JSON.parse(localStorage.getItem('nv-settings') || '{}'); if(!o.v||o.v<3){ if(o.stack>2)o.stack=2; o.fast=true; o.v=3; } Object.assign(S, o); } catch (e) {}
 const save = () => { try { localStorage.setItem('nv-settings', JSON.stringify(S)); } catch (e) {} };
 
 const MODES = [['Verde',1],['Blanco y negro',2],['Color',0],['Falso color',3],['Rojo',4]];
 const PRESETS = [
-  ['Vigilancia','Personas o vehículos en movimiento',{stack:2,gamma:1.7,contrast:1.15,denoise:.4,sharpen:.15,auto:true,mode:1}],
+  ['Vigilancia','Personas o vehículos en movimiento',{stack:1,gamma:1.7,contrast:1.15,denoise:.4,sharpen:.15,auto:true,mode:1}],
   ['Inspección','Detalles de cerca, con linterna si hace falta',{stack:3,gamma:1.4,contrast:1.1,denoise:.2,sharpen:.55,auto:true,mode:2}],
-  ['Animales','Resalta ojos y siluetas',{stack:3,gamma:1.8,contrast:1.35,denoise:.3,sharpen:.3,auto:true,mode:3}],
+  ['Animales','Resalta ojos y siluetas',{stack:2,gamma:1.8,contrast:1.35,denoise:.3,sharpen:.3,auto:true,mode:3}],
   ['Penumbra','Calle o interior con algo de luz',{stack:3,gamma:1.3,contrast:1.05,denoise:.15,sharpen:.3,auto:true,mode:0}],
   ['Muy oscuro','Patio, bodega, campo con luna',{stack:6,gamma:1.8,contrast:1.15,denoise:.3,sharpen:.25,auto:true,mode:1}],
   ['Extremo','Casi sin luz, celular quieto o apoyado',{stack:8,gamma:2.2,contrast:1.25,denoise:.5,sharpen:.15,auto:true,mode:1}]
@@ -223,8 +223,7 @@ vec3 heat(float l){
 void main(){
   vec2 q=(uv-.5)*sc/zoom+.5;
   vec3 c=t(q);
-  vec3 b=(t(q+vec2(tx.x,0.))+t(q-vec2(tx.x,0.))+t(q+vec2(0.,tx.y))+t(q-vec2(0.,tx.y))
-        +t(q+tx)+t(q-tx)+t(q+vec2(tx.x,-tx.y))+t(q-vec2(tx.x,-tx.y)))*.125;
+  vec3 b=(t(q+tx)+t(q-tx)+t(q+vec2(tx.x,-tx.y))+t(q-vec2(tx.x,-tx.y)))*.25;
   vec3 s=mix(c,b,den)+(c-b)*shp*2.5;
   s=1.-exp(-max(s,0.)*gain);
   s=pow(s,vec3(1./gam));
@@ -269,10 +268,10 @@ function sizeAcc(w,h){
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);fresh=true;
 }
-function resize(){const d=Math.min(devicePixelRatio||1,2);const w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}}
+function resize(m){const d=Math.min(devicePixelRatio||1,m);const w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}}
 
 let frames=0,fps=0,lastF=performance.now(),scX=1,scY=1;
-const ov=$('#ov'),ox=ov.getContext('2d');
+const ov=$('#ov'),ox=ov.getContext('2d');let ovDirty=false;
 function drawBox(x,W,H){
   if(!box||!armed)return;
   const sx=u=>(.5+(u-.5)*S.zoom/scX)*W,sy=v=>(.5+(v-.5)*S.zoom/scY)*H;
@@ -282,17 +281,19 @@ function drawBox(x,W,H){
 }
 function draw(){
   if(vid.readyState>=2&&vid.videoWidth){
-    sizeAcc(vid.videoWidth,vid.videoHeight);resize();
+    sizeAcc(vid.videoWidth,vid.videoHeight);resize(wantShot?2:(S.fast?1.25:2));
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,vTex);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,vid);
-    const src=ping,dst=1-ping;
-    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo[dst]);gl.viewport(0,0,accW,accH);gl.useProgram(pAcc.p);
-    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,acc[src]);
-    gl.uniform1i(pAcc.u.cur,0);gl.uniform1i(pAcc.u.prev,1);
-    gl.uniform1f(pAcc.u.a,fresh?1:1/Math.max(1,S.stack));
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);fresh=false;ping=dst;
+    const src=ping,dst=1-ping,useAcc=S.stack>1;
+    if(useAcc){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo[dst]);gl.viewport(0,0,accW,accH);gl.useProgram(pAcc.p);
+      gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,acc[src]);
+      gl.uniform1i(pAcc.u.cur,0);gl.uniform1i(pAcc.u.prev,1);
+      gl.uniform1f(pAcc.u.a,fresh?1:1/S.stack);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);fresh=false;ping=dst;
+    }else fresh=true;
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.useProgram(pDisp.p);
-    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,acc[dst]);gl.uniform1i(pDisp.u.src,0);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,useAcc?acc[dst]:vTex);gl.uniform1i(pDisp.u.src,0);
     const va=accW/accH,ca=cv.width/cv.height;
     scX=ca>va?1:ca/va;scY=ca>va?va/ca:1;
     gl.uniform2f(pDisp.u.sc,scX,scY);
@@ -303,7 +304,7 @@ function draw(){
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     if(rec){rx.drawImage(cv,0,0,rc.width,rc.height);drawBox(rx,rc.width,rc.height);if(S.stamp)stamp(rx,rc.width,rc.height,new Date());}
     const ow=ov.clientWidth,oh=ov.clientHeight;if(ov.width!==ow||ov.height!==oh){ov.width=ow;ov.height=oh;}
-    ox.clearRect(0,0,ow,oh);drawBox(ox,ow,oh);
+    if(box&&armed||ovDirty){ox.clearRect(0,0,ow,oh);drawBox(ox,ow,oh);ovDirty=!!(box&&armed);}
     if(wantShot){const w=wantShot;wantShot=null;finishPhoto(w);}
     frames++;
   }
@@ -312,15 +313,15 @@ function draw(){
 }
 
 /* ---------- Auto ganancia ---------- */
-const meter=document.createElement('canvas');meter.width=48;meter.height=36;
+const meter=document.createElement('canvas');meter.width=32;meter.height=24;
 const mctx=meter.getContext('2d',{willReadFrequently:true});let lum=0;
 setInterval(()=>{
   if(!vid.videoWidth)return;
-  mctx.drawImage(vid,0,0,48,36);const d=mctx.getImageData(0,0,48,36).data;let s=0;
+  mctx.drawImage(vid,0,0,32,24);const d=mctx.getImageData(0,0,32,24).data;let s=0;
   for(let i=0;i<d.length;i+=4)s+=.299*d[i]+.587*d[i+1]+.114*d[i+2];
   lum=s/(d.length/4)/255;
   if(S.auto){const g=Math.min(64,Math.max(1,Math.LN2/Math.max(lum,.004)));S.gain+=(g-S.gain)*.35;syncSw('gain');}
-},400);
+},700);
 
 /* ---------- GPS ---------- */
 let gpsPos=null,gpsId=null,gpsMsg='';
@@ -410,10 +411,12 @@ const lensName=l=>{l=l||'';
 const skipLens=l=>/lidar|profundidad|depth|infrared|infrarroj/i.test(l||'');
 async function startCam(id){
   if(stream)stream.getTracks().forEach(t=>t.stop());
-  const v=S.fast?{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,min:24}}:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}};
+  const v=S.fast?{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,min:30}}:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}};
   if(id)v.deviceId={exact:id};else v.facingMode={ideal:'environment'};
   try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});}
-  catch(e){if(e.name!=='OverconstrainedError'&&e.name!=='ConstraintNotSatisfiedError')throw e;delete v.frameRate.min;stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});}
+  catch(e){if(e.name!=='OverconstrainedError'&&e.name!=='ConstraintNotSatisfiedError')throw e;
+    try{v.frameRate.min=24;stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});}
+    catch(e2){delete v.frameRate.min;stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});}}
   track=stream.getVideoTracks()[0];vid.srcObject=stream;await vid.play();
   caps=track.getCapabilities?track.getCapabilities():{};torchOn=false;fresh=true;bg=null;
   try{cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!skipLens(d.label));}catch(e){cams=[];}
