@@ -157,6 +157,7 @@ input[type=text]{width:100%;font:16px system-ui,sans-serif;color:var(--ink);back
   <h3>Otros</h3>
   <div class="tog">Botones grandes<button class="sw" id="bigSw"></button></div>
   <div class="tog">Interfaz roja (protege tu visión nocturna)<button class="sw" id="redSw"></button></div>
+  <div class="tog">Modo rápido (imagen fluida, menos estela)<button class="sw" id="fastSw"></button></div>
   <div class="tog">Mantener pantalla encendida<button class="sw" id="wakeSw"></button></div>
   <button class="wide" id="resetBtn">Restablecer ajustes de imagen</button>
   <p class="note">Toca la imagen para ocultar/mostrar los botones. Pellizca con dos dedos para zoom. Doble toque: quitar zoom.</p>
@@ -167,10 +168,10 @@ input[type=text]{width:100%;font:16px system-ui,sans-serif;color:var(--ink);back
 {
 const $ = s => document.querySelector(s);
 const cv = $('#view'), vid = $('#vid');
-const IMG = {mode:1, gain:6, gamma:1.6, contrast:1.15, stack:6, denoise:0.3, sharpen:0.25, zoom:1, auto:true};
-const DEF = {...IMG, red:false, wake:true, big:true, stamp:true, gps:true, label:'', compass:true, sens:60, recSecs:20, siren:true, alarmRec:true, alarmPhoto:true};
+const IMG = {mode:1, gain:6, gamma:1.6, contrast:1.15, stack:3, denoise:0.3, sharpen:0.25, zoom:1, auto:true};
+const DEF = {...IMG, red:false, wake:true, big:true, stamp:true, gps:true, label:'', compass:true, sens:60, recSecs:20, siren:true, alarmRec:true, alarmPhoto:true, fast:true, v:2};
 let S = {...DEF};
-try { Object.assign(S, JSON.parse(localStorage.getItem('nv-settings') || '{}')); } catch (e) {}
+try { const o=JSON.parse(localStorage.getItem('nv-settings') || '{}'); if(!o.v||o.v<2){ if(o.stack>3)o.stack=3; o.v=2; } Object.assign(S, o); } catch (e) {}
 const save = () => { try { localStorage.setItem('nv-settings', JSON.stringify(S)); } catch (e) {} };
 
 const MODES = [['Verde',1],['Blanco y negro',2],['Color',0],['Falso color',3],['Rojo',4]];
@@ -180,7 +181,7 @@ const PRESETS = [
   ['Animales','Resalta ojos y siluetas',{stack:3,gamma:1.8,contrast:1.35,denoise:.3,sharpen:.3,auto:true,mode:3}],
   ['Penumbra','Calle o interior con algo de luz',{stack:3,gamma:1.3,contrast:1.05,denoise:.15,sharpen:.3,auto:true,mode:0}],
   ['Muy oscuro','Patio, bodega, campo con luna',{stack:6,gamma:1.8,contrast:1.15,denoise:.3,sharpen:.25,auto:true,mode:1}],
-  ['Extremo','Casi sin luz, celular quieto o apoyado',{stack:14,gamma:2.2,contrast:1.25,denoise:.5,sharpen:.15,auto:true,mode:1}]
+  ['Extremo','Casi sin luz, celular quieto o apoyado',{stack:8,gamma:2.2,contrast:1.25,denoise:.5,sharpen:.15,auto:true,mode:1}]
 ];
 const SW = [
   ['gain','Ganancia (amplificación de luz)',1,64,.1,v=>'×'+v.toFixed(1),'Se ajusta sola si "Auto" está activo.'],
@@ -197,12 +198,18 @@ function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('show')
 const p2=n=>String(n).padStart(2,'0');
 
 /* ---------- WebGL ---------- */
-const gl = cv.getContext('webgl2',{preserveDrawingBuffer:true,alpha:false,antialias:false});
+const gl = cv.getContext('webgl2',{preserveDrawingBuffer:false,alpha:false,antialias:false});
 const VS = `#version 300 es
 in vec2 p; out vec2 uv; void main(){ uv=p*.5+.5; gl_Position=vec4(p,0.,1.); }`;
 const ACC = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o; uniform sampler2D cur,prev; uniform float a;
-void main(){ o=mix(texture(prev,uv),texture(cur,uv),a); }`;
+void main(){
+  vec3 c=texture(cur,uv).rgb,p=texture(prev,uv).rgb;
+  float lc=dot(c,vec3(.299,.587,.114)),lp=dot(p,vec3(.299,.587,.114));
+  float d=abs(lc-lp)/(max(lc,lp)+.05);
+  float k=mix(a,1.,smoothstep(.2,.5,d));
+  o=vec4(mix(p,c,k),1.);
+}`;
 const DISP = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
 uniform sampler2D src; uniform vec2 tx,sc; uniform float zoom,gain,gam,con,den,shp; uniform int mode;
@@ -251,7 +258,7 @@ function glInit(){
   vTex=texNew();gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
 }
 function sizeAcc(w,h){
-  const k=Math.min(1,1920/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
+  const k=Math.min(1,(S.fast?1280:1920)/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
   if(w===accW&&h===accH)return; accW=w;accH=h;
   for(let i=0;i<2;i++){
     acc[i]=acc[i]||texNew();gl.bindTexture(gl.TEXTURE_2D,acc[i]);
@@ -262,7 +269,7 @@ function sizeAcc(w,h){
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);fresh=true;
 }
-function resize(){const d=Math.min(devicePixelRatio||1,3);const w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}}
+function resize(){const d=Math.min(devicePixelRatio||1,2);const w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}}
 
 let frames=0,fps=0,lastF=performance.now(),scX=1,scY=1;
 const ov=$('#ov'),ox=ov.getContext('2d');
@@ -297,6 +304,7 @@ function draw(){
     if(rec){rx.drawImage(cv,0,0,rc.width,rc.height);drawBox(rx,rc.width,rc.height);if(S.stamp)stamp(rx,rc.width,rc.height,new Date());}
     const ow=ov.clientWidth,oh=ov.clientHeight;if(ov.width!==ow||ov.height!==oh){ov.width=ow;ov.height=oh;}
     ox.clearRect(0,0,ow,oh);drawBox(ox,ow,oh);
+    if(wantShot){const w=wantShot;wantShot=null;finishPhoto(w);}
     frames++;
   }
   const now=performance.now();if(now-lastF>1000){fps=frames*1000/(now-lastF);frames=0;lastF=now;hud();}
@@ -402,9 +410,10 @@ const lensName=l=>{l=l||'';
 const skipLens=l=>/lidar|profundidad|depth|infrared|infrarroj/i.test(l||'');
 async function startCam(id){
   if(stream)stream.getTracks().forEach(t=>t.stop());
-  const v={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}};
+  const v=S.fast?{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,min:24}}:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}};
   if(id)v.deviceId={exact:id};else v.facingMode={ideal:'environment'};
-  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});}
+  catch(e){if(e.name!=='OverconstrainedError'&&e.name!=='ConstraintNotSatisfiedError')throw e;delete v.frameRate.min;stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});}
   track=stream.getVideoTracks()[0];vid.srcObject=stream;await vid.play();
   caps=track.getCapabilities?track.getCapabilities():{};torchOn=false;fresh=true;bg=null;
   try{cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!skipLens(d.label));}catch(e){cams=[];}
@@ -504,9 +513,9 @@ window.addEventListener('beforeunload',e=>{if(pending.length){e.preventDefault()
 
 /* ---------- Foto ---------- */
 $('#shotBtn').onclick=()=>takePhoto();
-function takePhoto(){
-  if(!track)return;
-  const d=new Date(),g=S.gps?gpsPos:null;
+let wantShot=null;
+function takePhoto(){if(track)wantShot={d:new Date(),g:S.gps?gpsPos:null};}
+function finishPhoto({d,g}){
   const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;const x=c.getContext('2d');
   x.drawImage(cv,0,0);if(S.stamp)stamp(x,c.width,c.height,d);
   cv.style.opacity=.3;setTimeout(()=>cv.style.opacity=1,120);
@@ -644,6 +653,7 @@ bindSw('#compassSw','compass',v=>{if(v)compassStart();});
 bindSw('#sirenSw','siren',v=>{if(v)ensureAudio();else sirenOff();});
 bindSw('#alarmRecSw','alarmRec');
 bindSw('#alarmPhotoSw','alarmPhoto');
+bindSw('#fastSw','fast',async()=>{accW=0;if(track){try{await startCam(track.getSettings().deviceId);}catch(e){toast('No se pudo reiniciar la cámara');}}toast(S.fast?'Modo rápido activado':'Modo máxima calidad (más lento)');});
 bindSw('#gpsSw','gps',v=>{if(v)gpsStart();else gpsStop();});
 document.body.classList.toggle('red',S.red);document.body.classList.toggle('big',S.big);
 $('#label').value=S.label;$('#label').oninput=e=>{S.label=e.target.value;save();};
