@@ -29,7 +29,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .chip.on{background:var(--ac);color:#000;border-color:var(--ac);font-weight:600}
 .ic{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#0009;border:1px solid #ffffff22;flex:none}
 .ic svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.hud{position:fixed;left:12px;top:calc(env(safe-area-inset-top,0px) + 64px);font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--ac);text-shadow:0 1px 2px #000;z-index:2;pointer-events:none}
+.hud{background:rgba(0,0,0,.62);padding:6px 9px;border-radius:8px;max-width:calc(100% - 90px);position:fixed;left:12px;top:calc(env(safe-area-inset-top,0px) + 64px);font:12px/1.5 ui-monospace,Menlo,monospace;color:var(--ac);text-shadow:0 1px 2px #000;z-index:2;pointer-events:none}
 .rec{color:var(--warn)}
 .bottom{position:fixed;left:0;right:0;bottom:0;padding:14px 12px calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;justify-content:space-around;align-items:center;background:linear-gradient(#0000,#000d);z-index:3}
 .btn{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--dim);min-width:56px}
@@ -726,27 +726,38 @@ function sirenOn(){
   l.connect(lg);lg.connect(o.frequency);g.gain.value=.7;o.connect(g);g.connect(actx.destination);o.start();l.start();siren={o,l};
 }
 function sirenOff(){if(!siren)return;try{siren.o.stop();siren.l.stop();}catch(e){}siren=null;}
+let noiseLvl=null;
 function motionTick(){
   if(!armed||!vid.videoWidth)return;
   mdx.drawImage(vid,0,0,MW,MH);const d=mdx.getImageData(0,0,MW,MH).data;
-  const n=MW*MH,cur=new Float32Array(n);let mean=0;
-  for(let i=0;i<n;i++){const v=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];cur[i]=v;mean+=v;}
-  const rawMean=mean/n;mean=rawMean+8;
+  const n=MW*MH,cur=new Float32Array(n);let sum=0;
+  for(let i=0;i<n;i++){const v=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];cur[i]=v;sum+=v;}
+  const rawMean=sum/n;
   const b=new Float32Array(n);
   for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){let s=0,c=0;
     for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=MW||yy>=MH)continue;s+=cur[yy*MW+xx];c++;}
-    b[y*MW+x]=s/c/mean;}
-  if(!bg||performance.now()<armAt){bg=b;lightBase=rawMean;return;}
+    b[y*MW+x]=s/c;}
+  if(!bg||performance.now()<armAt){bg=b;lightBase=rawMean;noiseLvl=null;return;}
   if(S.light){
     if(lightBase==null)lightBase=rawMean;
     if(rawMean>lightBase*1.6+6){lightHits++;if(lightHits>=2){lastMotion=Date.now();trigger('Luz detectada (linterna o foco)');}}
     else{lightHits=0;lightBase+=(rawMean-lightBase)*.05;}
   }
   const zx0=S.zone?Math.floor(S.zone[0]*MW):0,zy0=S.zone?Math.floor(S.zone[1]*MH):0,zx1=S.zone?Math.ceil(S.zone[2]*MW):MW,zy1=S.zone?Math.ceil(S.zone[3]*MH):MH;
-  const area=Math.max(1,(zx1-zx0)*(zy1-zy0)),k=S.sens/100,thr=.45-.33*k,need=Math.max(3,Math.round(area*(.03-.028*k)));
+  const area=Math.max(1,(zx1-zx0)*(zy1-zy0));
+  // compensa cambios de brillo de toda la imagen (exposición automática del iPhone)
+  let bgSum=0;for(let i=0;i<n;i++)bgSum+=bg[i];
+  const sc=Math.min(2,Math.max(.5,(bgSum/n+1)/(rawMean+1)));
+  const dif=new Float32Array(n);let md=0;
+  for(let y=zy0;y<zy1;y++)for(let x=zx0;x<zx1;x++){const i=y*MW+x;dif[i]=Math.abs(b[i]*sc-bg[i]);md+=dif[i];}
+  md/=area;
+  if(noiseLvl==null)noiseLvl=Math.max(md,.3);
+  // umbral según el grano real de la imagen: sirve igual con luz o casi a oscuras
+  const k=S.sens/100,thr=Math.max(1.2,noiseLvl*(7-4*k)),need=Math.max(4,Math.round(area*(.012-.010*k)));
   let cnt=0,x0=MW,y0=MH,x1=-1,y1=-1;
-  for(let y=zy0;y<zy1;y++)for(let x=zx0;x<zx1;x++){const i=y*MW+x;if(Math.abs(b[i]-bg[i])>thr){cnt++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+  for(let y=zy0;y<zy1;y++)for(let x=zx0;x<zx1;x++){const i=y*MW+x;if(dif[i]>thr){cnt++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
   const moving=cnt>=need;hits=moving?hits+1:0;
+  if(!moving)noiseLvl=noiseLvl*.9+Math.max(md,.2)*.1;
   const r=moving?.02:.15;for(let i=0;i<n;i++)bg[i]+=(b[i]-bg[i])*r;
   const now=Date.now();
   if(moving)box=[x0/MW,y0/MH,(x1+1)/MW,(y1+1)/MH];else if(now-lastMotion>1500)box=null;
