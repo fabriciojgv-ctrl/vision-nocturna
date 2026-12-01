@@ -1,5 +1,5 @@
 // Visión Nocturna: guarda la app en el teléfono para que abra sin señal.
-const C = 'nocturna-v5';
+const C = 'nocturna-v6';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

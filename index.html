@@ -16,6 +16,7 @@
 :root{--ac:#7dff9e;--bg:#000;--panel:rgba(10,14,12,.94);--ink:#e8f5ec;--dim:#8fa597;--warn:#ff5d5d}
 body.red{--ac:#ff4a3a;--ink:#ffb3a8;--dim:#a3605a;--panel:rgba(16,6,5,.95)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;background:#000;z-index:1}
 body.direct #view{opacity:0;background:transparent}
@@ -53,10 +54,10 @@ body.big .hud{font-size:14px;top:calc(env(safe-area-inset-top,0px) + 72px)}
 #saveBar .txt b{display:block;font-size:14px}
 #saveBar .go2{padding:12px 14px;border-radius:10px;background:var(--ac);color:#000;font-weight:700;white-space:nowrap}
 body.big #saveBar{bottom:calc(env(safe-area-inset-bottom,0px) + 150px)}
-#panel{position:fixed;left:0;right:0;bottom:0;max-height:75%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--panel);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:18px 18px 0 0;padding:14px 18px calc(env(safe-area-inset-bottom,0px) + 20px);z-index:6;transform:translateY(105%);transition:transform .25s}
-#panel.open{transform:none}
-#panel h2{font-size:18px;margin:4px 0 10px;display:flex;justify-content:space-between;align-items:center}
-#panel h3{font-size:14px;color:var(--ac);margin:20px 0 6px;font-weight:600}
+#panel,#funcs{position:fixed;left:0;right:0;bottom:0;max-height:75%;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--panel);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:18px 18px 0 0;padding:14px 18px calc(env(safe-area-inset-bottom,0px) + 20px);z-index:6;transform:translateY(105%);transition:transform .25s}
+#panel.open,#funcs.open{transform:none}
+#panel h2,#funcs h2{font-size:18px;margin:4px 0 10px;display:flex;justify-content:space-between;align-items:center}
+#panel h3,#funcs h3{font-size:14px;color:var(--ac);margin:20px 0 6px;font-weight:600}
 .row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:10px 0}
 .row label{font-size:15px}
 .row output{font:13px ui-monospace,Menlo,monospace;color:var(--ac);white-space:nowrap}
@@ -100,6 +101,21 @@ input[type=text]{width:100%;font:16px system-ui,sans-serif;color:var(--ink);back
 .btnrow .wide{flex:1;min-width:140px}
 input[readonly]{color:var(--ac);font-family:ui-monospace,Menlo,monospace}
 ol.steps{margin:6px 0;padding-left:20px;font-size:13px;color:var(--dim)}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{padding:11px 12px;border-radius:12px;border:1px solid #ffffff26;background:#ffffff0d;text-align:left;min-height:62px;display:flex;flex-direction:column;justify-content:center}
+.tile b{font-size:15px;line-height:1.2}
+.tile span{font-size:12px;color:var(--dim);margin-top:3px}
+.tile.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 16%,transparent)}
+.tile.on span{color:var(--ac)}
+.profiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.profiles button{padding:12px 6px;border-radius:12px;background:var(--ac);color:#000;font-weight:700;font-size:14px}
+#zoomBar{position:fixed;right:10px;top:42%;z-index:3;display:flex;flex-direction:column;gap:8px}
+#zoomBar button{width:48px;height:48px;border-radius:50%;background:#000a;border:1px solid #ffffff30;font:600 14px ui-monospace,Menlo,monospace}
+#zoomBar button.on{background:var(--ac);color:#000;border-color:var(--ac)}
+#hist{position:fixed;right:10px;top:calc(42% - 62px);width:128px;height:48px;z-index:2;pointer-events:none;background:#0007;border-radius:6px}
+body.no-hud #hud,body.no-modes #modes,body.no-arm #armBtn,body.no-rec #recBtn,body.no-auto #autoBtn,body.no-zoom #zoomBar,body.no-hist #hist{display:none!important}
+body.no-modes .top{justify-content:flex-end}
+.hide-ui #zoomBar,.hide-ui #hist,
 .hide-ui .top,.hide-ui .bottom,.hide-ui .hud{opacity:0;pointer-events:none}
 </style>
 </head>
@@ -122,6 +138,7 @@ ol.steps{margin:6px 0;padding-left:20px;font-size:13px;color:var(--dim)}
 
 <header class="top">
   <div class="chips" id="modes"></div>
+  <button class="ic" id="funcBtn" aria-label="Funciones"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></button>
   <button class="ic" id="torchBtn" aria-label="Linterna"><svg viewBox="0 0 24 24"><path d="M8 2h8l-1 6H9zM9 8h6v13H9zM12 12v3"/></svg></button>
   <button class="ic" id="fsBtn" aria-label="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </header>
@@ -141,6 +158,15 @@ ol.steps{margin:6px 0;padding-left:20px;font-size:13px;color:var(--dim)}
   <button class="btn" id="setBtn"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></span>Ajustes</button>
 </footer>
 
+<div id="zoomBar"><button data-z="1" class="on">1×</button><button data-z="2">2×</button><button data-z="4">4×</button><button data-z="8">8×</button></div>
+<canvas id="hist" width="256" height="96"></canvas>
+<aside id="funcs">
+  <h2>Funciones <button class="ic" id="funcClose" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
+  <p class="note">Toca cada botón para encender o apagar esa función. Verde = encendida.</p>
+  <h3>Perfiles rápidos</h3>
+  <div class="profiles"><button data-prof="ronda">Ronda</button><button data-prof="fija">Vigilancia fija</button><button data-prof="insp">Inspección</button></div>
+  <div id="tileGroups"></div>
+</aside>
 <aside id="panel">
   <h2>Ajustes <button class="ic" id="closeBtn" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h2>
   <h3>Escenas rápidas</h3>
@@ -200,7 +226,7 @@ ol.steps{margin:6px 0;padding-left:20px;font-size:13px;color:var(--dim)}
 const $ = s => document.querySelector(s);
 const cv = $('#view'), vid = $('#vid');
 const IMG = {mode:1, gain:6, gamma:1.6, contrast:1.15, stack:2, denoise:0.3, sharpen:0.25, zoom:1, auto:true};
-const DEF = {...IMG, red:false, wake:true, big:true, stamp:true, gps:true, label:'', compass:true, sens:60, recSecs:20, siren:true, alarmRec:true, alarmPhoto:true, fast:true, direct:true, v:4, notify:false, topic:'', light:true, tamper:true, black:false, zone:null};
+const DEF = {...IMG, red:false, wake:true, big:true, stamp:true, gps:true, label:'', compass:true, sens:60, recSecs:20, siren:true, alarmRec:true, alarmPhoto:true, fast:true, direct:true, v:4, notify:false, topic:'', light:true, tamper:true, black:false, zone:null, grid:false, level:false, hist:false, uiZoom:true, uiHud:true, uiModes:true, uiArm:true, uiRec:true, uiAuto:true};
 let S = {...DEF};
 try { const o=JSON.parse(localStorage.getItem('nv-settings') || '{}'); if(!o.v||o.v<3){ if(o.stack>2)o.stack=2; o.fast=true; } if(!o.v||o.v<4){ o.direct=true; o.v=4; } Object.assign(S, o); } catch (e) {}
 if(!S.topic){const a=new Uint8Array(9);crypto.getRandomValues(a);S.topic='nocturna-'+[...a].map(x=>x.toString(36).padStart(2,'0')).join('').slice(0,14);}
@@ -312,6 +338,24 @@ function directFilter(){
 const toScr=(u,v,W,H)=>[(.5+(u-.5)*S.zoom/scX)*W,(.5+(v-.5)*S.zoom/scY)*H];
 const toVid=(X,Y,W,H)=>[Math.min(1,Math.max(0,.5+(X/W-.5)*scX/S.zoom)),Math.min(1,Math.max(0,.5+(Y/H-.5)*scY/S.zoom))];
 let zoneMode=false,zoneDrag=null,zoneShowUntil=0;
+function drawGuides(x,W,H){
+  if(S.grid){x.strokeStyle='rgba(255,255,255,.35)';x.lineWidth=1;x.beginPath();
+    for(const f of [1/3,2/3]){x.moveTo(W*f,0);x.lineTo(W*f,H);x.moveTo(0,H*f);x.lineTo(W,H*f);}x.stroke();}
+  if(S.level&&roll!=null){
+    const ok=Math.abs(roll)<1,L=Math.min(W,H)*.32,cx=W/2,cy=H/2,a=-roll/57.3;
+    x.strokeStyle=ok?'#7dff9e':'#ffd400';x.lineWidth=3;x.beginPath();
+    x.moveTo(cx-Math.cos(a)*L,cy-Math.sin(a)*L);x.lineTo(cx+Math.cos(a)*L,cy+Math.sin(a)*L);x.stroke();
+    x.lineWidth=1.5;x.beginPath();x.moveTo(cx-L-14,cy);x.lineTo(cx-L-4,cy);x.moveTo(cx+L+4,cy);x.lineTo(cx+L+14,cy);x.stroke();
+    x.fillStyle=x.strokeStyle;x.font='600 14px ui-monospace,Menlo,monospace';x.textAlign='center';x.fillText((roll>0?'+':'')+roll.toFixed(1)+'°',cx,cy-12);x.textAlign='start';
+  }
+}
+const hc=document.getElementById('hist'),hx=hc.getContext('2d');
+function drawHist(hb){
+  const W=hc.width,H=hc.height,m=Math.max(...hb)||1;hx.clearRect(0,0,W,H);
+  const ac=getComputedStyle(document.body).getPropertyValue('--ac').trim()||'#7dff9e';hx.fillStyle=ac;
+  for(let i=0;i<64;i++){const h=Math.sqrt(hb[i]/m)*(H-8);hx.fillRect(i*W/64,H-4-h,W/64-1,h);}
+  hx.fillStyle='rgba(255,255,255,.6)';hx.font='20px ui-monospace,Menlo,monospace';hx.fillText('luz',6,22);
+}
 function drawZone(x,W,H){
   const z=zoneDrag||S.zone;if(!z)return;
   const [x0,y0]=toScr(z[0],z[1],W,H),[x1,y1]=toScr(z[2],z[3],W,H);
@@ -363,21 +407,22 @@ function draw(id){
     frames++;
     }
     const ow=ov.clientWidth,oh=ov.clientHeight;if(ov.width!==ow||ov.height!==oh){ov.width=ow;ov.height=oh;}
-    const need=(armed&&(box||S.zone))||zoneDrag||zoneShowUntil>Date.now();
-    if(need||ovDirty){ox.clearRect(0,0,ow,oh);drawZone(ox,ow,oh);drawBox(ox,ow,oh);ovDirty=need;}
+    const need=(armed&&(box||S.zone))||zoneDrag||zoneShowUntil>Date.now()||S.grid||(S.level&&roll!=null);
+    if(need||ovDirty){ox.clearRect(0,0,ow,oh);drawGuides(ox,ow,oh);drawZone(ox,ow,oh);drawBox(ox,ow,oh);ovDirty=need;}
   }
   const now=performance.now();if(now-lastF>1000){fps=frames*1000/(now-lastF);camFps=camFrames*1000/(now-lastF);frames=0;camFrames=0;lastF=now;hud();}
   if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(()=>draw(id));else requestAnimationFrame(()=>draw(id));
 }
 
 /* ---------- Auto ganancia ---------- */
-const meter=document.createElement('canvas');meter.width=32;meter.height=24;
+const meter=document.createElement('canvas');meter.width=48;meter.height=36;
 const mctx=meter.getContext('2d',{willReadFrequently:true});let lum=0;
 setInterval(()=>{
   if(!vid.videoWidth)return;
-  mctx.drawImage(vid,0,0,32,24);const d=mctx.getImageData(0,0,32,24).data;let s=0;
-  for(let i=0;i<d.length;i+=4)s+=.299*d[i]+.587*d[i+1]+.114*d[i+2];
+  mctx.drawImage(vid,0,0,48,36);const d=mctx.getImageData(0,0,48,36).data;let s=0;const hb=new Uint16Array(64);
+  for(let i=0;i<d.length;i+=4){const v=.299*d[i]+.587*d[i+1]+.114*d[i+2];s+=v;hb[Math.min(63,v>>2)]++;}
   lum=s/(d.length/4)/255;
+  if(S.hist)drawHist(hb);
   if(S.auto){const g=Math.min(64,Math.max(1,Math.LN2/Math.max(lum,.004)));S.gain+=(g-S.gain)*.35;syncSw('gain');}
 },700);
 
@@ -730,9 +775,11 @@ $('#armBtn').addEventListener('pointerdown',()=>{if(armed)holdT=setTimeout(()=>{
 ['pointerup','pointerleave','pointercancel'].forEach(ev=>$('#armBtn').addEventListener(ev,()=>clearTimeout(holdT)));
 /* celular movido (antirrobo) */
 let grav0=null,motionOn=false;
+let roll=null;
 function onMotion(e){
-  if(!armed||!S.tamper||performance.now()<armAt)return;
   const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;
+  if(S.level){const a=(screen.orientation&&screen.orientation.angle)||window.orientation||0;let r=Math.atan2(g.x,-g.y)*57.3-a;r=((r+180)%360+360)%360-180;roll=roll==null?r:roll+(r-roll)*.3;}
+  if(!armed||!S.tamper||performance.now()<armAt)return;
   const v=[g.x,g.y,g.z];if(!grav0){grav0=v;return;}
   const dot=v[0]*grav0[0]+v[1]*grav0[1]+v[2]*grav0[2],m=Math.hypot(...v)*Math.hypot(...grav0)||1;
   const ang=Math.acos(Math.max(-1,Math.min(1,dot/m)))*57.3,jolt=Math.abs(Math.hypot(...v)-9.81);
@@ -838,13 +885,13 @@ $('#torchBtn').onclick=async()=>{
   if(await hwSet({torch:!torchOn})){torchOn=!torchOn;$('#torchBtn').classList.toggle('on',torchOn);}
 };
 $('#autoBtn').onclick=()=>{S.auto=!S.auto;syncAuto();toast(S.auto?'Brillo automático activado':'Brillo manual (ajústalo en Ajustes)');};
-$('#setBtn').onclick=()=>$('#panel').classList.add('open');
+$('#setBtn').onclick=()=>{$('#funcs').classList.remove('open');$('#panel').classList.add('open');};
 $('#closeBtn').onclick=()=>$('#panel').classList.remove('open');
 $('#fsBtn').onclick=()=>{const d=document.documentElement;if(document.fullscreenElement||document.webkitFullscreenElement)(document.exitFullscreen||document.webkitExitFullscreen).call(document);
   else if(d.requestFullscreen||d.webkitRequestFullscreen)(d.requestFullscreen||d.webkitRequestFullscreen).call(d);
   else toast('En iPhone: Compartir → "Agregar a inicio" para verla a pantalla completa');};
 $('#resetBtn').onclick=()=>{Object.assign(S,IMG);SW.forEach(x=>syncSw(x[0]));syncAuto();buildModes();fresh=true;save();toast('Ajustes de imagen restablecidos');};
-const bindSw=(id,key,fn)=>{const b=$(id);b.classList.toggle('on',!!S[key]);b.onclick=()=>{S[key]=!S[key];b.classList.toggle('on',S[key]);save();fn&&fn(S[key]);};};
+const bindSw=(id,key,fn)=>{const b=$(id);b.classList.toggle('on',!!S[key]);b.onclick=()=>{S[key]=!S[key];b.classList.toggle('on',S[key]);save();fn&&fn(S[key]);refreshTiles();};};
 bindSw('#redSw','red',v=>document.body.classList.toggle('red',v));
 bindSw('#bigSw','big',v=>document.body.classList.toggle('big',v));
 bindSw('#stampSw','stamp');
@@ -866,6 +913,71 @@ async function wake(){try{if(S.wake&&'wakeLock' in navigator&&!wl){wl=await navi
 bindSw('#wakeSw','wake',v=>{if(v)wake();else if(wl){wl.release();wl=null;}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake();});
 
+/* ---------- Panel de funciones ---------- */
+const UI_KEYS={uiHud:'no-hud',uiModes:'no-modes',uiArm:'no-arm',uiRec:'no-rec',uiAuto:'no-auto',uiZoom:'no-zoom',hist:'no-hist'};
+function applyUi(){for(const k in UI_KEYS)document.body.classList.toggle(UI_KEYS[k],!S[k]);
+  document.querySelectorAll('#zoomBar button').forEach(b=>b.classList.toggle('on',Math.abs(+b.dataset.z-S.zoom)<.05));ovDirty=true;}
+const TILES=[
+  ['Vigilancia',[
+    ['siren','Sirena','Suena fuerte al detectar','#sirenSw'],
+    ['alarmRec','Grabar al detectar','Video automático','#alarmRecSw'],
+    ['alarmPhoto','Foto al detectar','Foto con GPS','#alarmPhotoSw'],
+    ['light','Detectar luces','Linternas y focos','#lightSw'],
+    ['tamper','Antirrobo','Si mueven el celular','#tamperSw'],
+    ['black','Pantalla negra','Al vigilar','#blackSw'],
+    ['notify','Avisos a otro celular','Con foto y mapa','#notifySw']]],
+  ['Datos en fotos y videos',[
+    ['stamp','Sello fecha y hora','En la imagen','#stampSw'],
+    ['gps','GPS','Ubicación','#gpsSw'],
+    ['compass','Brújula','Rumbo de la cámara','#compassSw']]],
+  ['Imagen y velocidad',[
+    ['direct','Modo directo','Máxima velocidad','#directSw'],
+    ['fast','Modo rápido','30 fps en lo oscuro','#fastSw'],
+    ['auto','Brillo automático','Ajusta la luz solo',null,()=>syncAuto()]]],
+  ['Herramientas pro',[
+    ['grid','Cuadrícula','Encuadre en tercios',null],
+    ['level','Nivel','Línea de horizonte',null,v=>{if(v)motionStart();}],
+    ['hist','Histograma','Medidor de luz',null],
+    ['uiZoom','Botones de zoom','1× 2× 4× 8×',null]]],
+  ['Pantalla y botones',[
+    ['uiHud','Datos en pantalla','Hora, fps, GPS',null],
+    ['uiModes','Botones de color','Verde, B/N…',null],
+    ['uiArm','Botón Vigilar','En la barra',null],
+    ['uiRec','Botón Grabar','En la barra',null],
+    ['uiAuto','Botón Auto','En la barra',null],
+    ['red','Interfaz roja','Cuida tu vista','#redSw'],
+    ['big','Botones grandes','Fácil con guantes','#bigSw'],
+    ['wake','Pantalla encendida','No se apaga sola','#wakeSw']]]
+];
+const TILE_MAP={};
+function buildTiles(){
+  const box=$('#tileGroups');box.textContent='';
+  for(const [g,items] of TILES){
+    const h=document.createElement('h3');h.textContent=g;box.append(h);
+    const grid=document.createElement('div');grid.className='tiles';box.append(grid);
+    for(const [k,label,desc,sw,fn] of items){
+      const b=document.createElement('button');b.className='tile';b.innerHTML='<b></b><span></span>';
+      b.querySelector('b').textContent=label;b.dataset.desc=desc;TILE_MAP[k]=b;
+      b.onclick=()=>{if(sw)$(sw).click();else{S[k]=!S[k];save();fn&&fn(S[k]);applyUi();refreshTiles();}};
+      grid.append(b);
+    }
+  }
+  refreshTiles();
+}
+function refreshTiles(){for(const k in TILE_MAP){const b=TILE_MAP[k],on=!!S[k];b.classList.toggle('on',on);b.querySelector('span').textContent=(on?'Encendido · ':'Apagado · ')+b.dataset.desc;}applyUi();}
+const PROFILES={
+  ronda:{msg:'Perfil Ronda: rápido, para caminar',set:{direct:true,uiZoom:true,uiArm:false,uiRec:true,grid:false,level:false,hist:false,black:false,stamp:true}},
+  fija:{msg:'Perfil Vigilancia fija: todas las alarmas activas',set:{uiArm:true,siren:true,alarmRec:true,alarmPhoto:true,light:true,tamper:true,black:true,stamp:true,direct:true}},
+  insp:{msg:'Perfil Inspección: cuadrícula, nivel e histograma',set:{grid:true,level:true,hist:true,uiZoom:true,stamp:true,uiArm:false,black:false}}
+};
+document.querySelectorAll('[data-prof]').forEach(b=>b.onclick=()=>{const p=PROFILES[b.dataset.prof];Object.assign(S,p.set);save();
+  document.querySelectorAll('#panel .sw').forEach(sw=>{const t=TILES.flatMap(x=>x[1]).find(t=>t[3]==='#'+sw.id);if(t)sw.classList.toggle('on',!!S[t[0]]);});
+  if(!S.black)$('#blackout').hidden=true;if(S.level||S.tamper)motionStart();refreshTiles();toast(p.msg);});
+$('#funcBtn').onclick=()=>{$('#panel').classList.remove('open');$('#funcs').classList.add('open');};
+$('#funcClose').onclick=()=>$('#funcs').classList.remove('open');
+document.querySelectorAll('#zoomBar button').forEach(b=>b.onclick=()=>{S.zoom=+b.dataset.z;syncSw('zoom');save();applyUi();});
+buildTiles();
+
 /* ---------- Gestos ---------- */
 const pts=new Map();let pinch0=0,zoom0=1,lastTap=0,moved=false;
 cv.addEventListener('pointerdown',e=>{
@@ -875,7 +987,7 @@ cv.addEventListener('pointerdown',e=>{
 cv.addEventListener('pointermove',e=>{
   if(zoneMode&&zoneDrag){const [u,v]=toVid(e.clientX,e.clientY,cv.clientWidth,cv.clientHeight);zoneDrag=[Math.min(zone0[0],u),Math.min(zone0[1],v),Math.max(zone0[0],u),Math.max(zone0[1],v)];return;}
   if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);
-  if(pts.size===2&&pinch0){const [a,b]=[...pts.values()];S.zoom=Math.min(8,Math.max(1,zoom0*Math.hypot(a[0]-b[0],a[1]-b[1])/pinch0));syncSw('zoom');moved=true;}});
+  if(pts.size===2&&pinch0){const [a,b]=[...pts.values()];S.zoom=Math.min(8,Math.max(1,zoom0*Math.hypot(a[0]-b[0],a[1]-b[1])/pinch0));syncSw('zoom');applyUi();moved=true;}});
 let zone0=null;
 const up=e=>{
   if(zoneMode&&zoneDrag){const z=zoneDrag;zoneDrag=null;zoneMode=false;
@@ -883,7 +995,7 @@ const up=e=>{
     else toast('Zona muy pequeña, vuelve a intentarlo desde Ajustes');return;}
   pts.delete(e.pointerId);if(pts.size<2)pinch0=0;
   if(pts.size===0&&!moved&&e.type==='pointerup'){const now=Date.now();
-    if($('#panel').classList.contains('open'))$('#panel').classList.remove('open');
+    if($('#panel').classList.contains('open')||$('#funcs').classList.contains('open')){$('#panel').classList.remove('open');$('#funcs').classList.remove('open');}
     else if(now-lastTap<300){S.zoom=1;syncSw('zoom');document.body.classList.remove('hide-ui');}
     else document.body.classList.toggle('hide-ui');
     lastTap=now;save();}};
@@ -895,7 +1007,7 @@ DB.open().then(()=>{restorePending();logCount();});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('#goBtn').onclick=async()=>{
-  compassStart();ensureAudio();
+  compassStart();ensureAudio();if(S.level||S.tamper)motionStart();
   const err=$('#startErr');err.textContent='';
   try{
     if(!window.isSecureContext||!navigator.mediaDevices)throw new Error('La cámara solo funciona si abres esta página con una dirección https://');
