@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Nocturna">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
 <title>Visión Nocturna</title>
 <style>
 :root{--ac:#7dff9e;--bg:#000;--panel:rgba(10,14,12,.94);--ink:#e8f5ec;--dim:#8fa597;--warn:#ff5d5d}
@@ -91,6 +94,12 @@ input[type=text]{width:100%;font:16px system-ui,sans-serif;color:var(--ink);back
 #alarm button{padding:14px;border-radius:12px;background:#fff;color:#000;font-weight:700;font-size:17px}
 @keyframes blink{50%{background:#600d}}
 @media (prefers-reduced-motion:reduce){#alarm{animation:none}}
+#blackout{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.95);display:flex;align-items:flex-end;justify-content:center;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 40px);color:#3a5a44;font-size:14px}
+#blackout[hidden]{display:none}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.btnrow .wide{flex:1;min-width:140px}
+input[readonly]{color:var(--ac);font-family:ui-monospace,Menlo,monospace}
+ol.steps{margin:6px 0;padding-left:20px;font-size:13px;color:var(--dim)}
 .hide-ui .top,.hide-ui .bottom,.hide-ui .hud{opacity:0;pointer-events:none}
 </style>
 </head>
@@ -154,7 +163,25 @@ input[type=text]{width:100%;font:16px system-ui,sans-serif;color:var(--ink);back
   <div class="tog">Sirena fuerte al detectar<button class="sw" id="sirenSw"></button></div>
   <div class="tog">Grabar video al detectar<button class="sw" id="alarmRecSw"></button></div>
   <div class="tog">Tomar foto al detectar<button class="sw" id="alarmPhotoSw"></button></div>
+  <div class="tog">Detectar luces (linternas, focos de vehículos)<button class="sw" id="lightSw"></button></div>
+  <div class="tog">Alarma si alguien mueve o toma el celular<button class="sw" id="tamperSw"></button></div>
+  <div class="tog">Pantalla negra mientras vigila (no delata el celular, ahorra batería)<button class="sw" id="blackSw"></button></div>
+  <p class="note" id="zoneInfo">Zona vigilada: toda la imagen.</p>
+  <div class="btnrow"><button class="wide" id="zoneBtn">Marcar zona a vigilar</button><button class="wide" id="zoneClr">Toda la imagen</button></div>
   <p class="note">Sin sirena = alarma silenciosa: solo graba, sin avisar al intruso. El iPhone no permite vibrar desde una página web. Para vigilar toda la noche: celular fijo (trípode), conectado al cargador, volumen alto y Ajustes → Pantalla y brillo → Bloqueo automático → Nunca.</p>
+  <h3>Avisos a otro celular</h3>
+  <div class="tog">Enviar aviso con foto cuando se active la alarma<button class="sw" id="notifySw"></button></div>
+  <ol class="steps">
+    <li>En el otro celular (el tuyo o de un compañero) instala la app gratuita <b>ntfy</b> desde App Store o Google Play.</li>
+    <li>Ábrela, toca <b>+</b> y suscríbete a este tema (cópialo tal cual):</li>
+  </ol>
+  <input type="text" id="topic" readonly>
+  <div class="btnrow"><button class="wide" id="topicCopy">Copiar tema</button><button class="wide" id="notifyTest">Enviar aviso de prueba</button></div>
+  <p class="note">Necesita señal de celular o wifi donde está el teléfono que vigila. Los avisos pasan por el servicio público ntfy.sh: el tema es secreto (no lo compartas) y las fotos se borran del servidor en pocas horas. También avisa si la vigilancia se interrumpe.</p>
+  <h3>Registro de eventos</h3>
+  <p class="note" id="logInfo">Sin eventos.</p>
+  <div class="btnrow"><button class="wide" id="logExport">Exportar registro (Excel/CSV)</button><button class="wide" id="logClear">Borrar registro</button></div>
+  <p class="note">Cada alarma, foto, video e interrupción queda anotada con fecha, hora, GPS y rumbo. Sirve para informes.</p>
   <h3>Otros</h3>
   <div class="tog">Botones grandes<button class="sw" id="bigSw"></button></div>
   <div class="tog">Interfaz roja (protege tu visión nocturna)<button class="sw" id="redSw"></button></div>
@@ -166,15 +193,17 @@ input[type=text]{width:100%;font:16px system-ui,sans-serif;color:var(--ink);back
   <p class="note">Toca la imagen para ocultar/mostrar los botones. Pellizca con dos dedos para zoom. Doble toque: quitar zoom.</p>
 </aside>
 <div id="toast"></div>
+<div id="blackout" hidden>Vigilando · toca para ver</div>
 
 <script>
 {
 const $ = s => document.querySelector(s);
 const cv = $('#view'), vid = $('#vid');
 const IMG = {mode:1, gain:6, gamma:1.6, contrast:1.15, stack:2, denoise:0.3, sharpen:0.25, zoom:1, auto:true};
-const DEF = {...IMG, red:false, wake:true, big:true, stamp:true, gps:true, label:'', compass:true, sens:60, recSecs:20, siren:true, alarmRec:true, alarmPhoto:true, fast:true, direct:true, v:4};
+const DEF = {...IMG, red:false, wake:true, big:true, stamp:true, gps:true, label:'', compass:true, sens:60, recSecs:20, siren:true, alarmRec:true, alarmPhoto:true, fast:true, direct:true, v:4, notify:false, topic:'', light:true, tamper:true, black:false, zone:null};
 let S = {...DEF};
 try { const o=JSON.parse(localStorage.getItem('nv-settings') || '{}'); if(!o.v||o.v<3){ if(o.stack>2)o.stack=2; o.fast=true; } if(!o.v||o.v<4){ o.direct=true; o.v=4; } Object.assign(S, o); } catch (e) {}
+if(!S.topic){const a=new Uint8Array(9);crypto.getRandomValues(a);S.topic='nocturna-'+[...a].map(x=>x.toString(36).padStart(2,'0')).join('').slice(0,14);}
 const save = () => { try { localStorage.setItem('nv-settings', JSON.stringify(S)); } catch (e) {} };
 
 const MODES = [['Verde',1],['Blanco y negro',2],['Color',0],['Falso color',3],['Rojo',4]];
@@ -280,6 +309,14 @@ function directFilter(){
   const tint=S.mode===1?' sepia(1) hue-rotate(65deg) saturate(2.6)':S.mode===4?' sepia(1) hue-rotate(-35deg) saturate(6)':'';
   return `brightness(${b}) contrast(${c})`+(S.mode===0?'':' grayscale(1)')+tint;
 }
+const toScr=(u,v,W,H)=>[(.5+(u-.5)*S.zoom/scX)*W,(.5+(v-.5)*S.zoom/scY)*H];
+const toVid=(X,Y,W,H)=>[Math.min(1,Math.max(0,.5+(X/W-.5)*scX/S.zoom)),Math.min(1,Math.max(0,.5+(Y/H-.5)*scY/S.zoom))];
+let zoneMode=false,zoneDrag=null,zoneShowUntil=0;
+function drawZone(x,W,H){
+  const z=zoneDrag||S.zone;if(!z)return;
+  const [x0,y0]=toScr(z[0],z[1],W,H),[x1,y1]=toScr(z[2],z[3],W,H);
+  x.save();x.setLineDash([10,8]);x.strokeStyle='#ffd400';x.lineWidth=3;x.strokeRect(x0,y0,x1-x0,y1-y0);x.restore();
+}
 function drawBox(x,W,H){
   if(!box||!armed)return;
   const sx=u=>(.5+(u-.5)*S.zoom/scX)*W,sy=v=>(.5+(v-.5)*S.zoom/scY)*H;
@@ -287,9 +324,12 @@ function drawBox(x,W,H){
   x.strokeStyle='#ff2b2b';x.lineWidth=lw;x.strokeRect(x0,y0,x1-x0,y1-y0);
   x.fillStyle='#ff2b2b';x.font=`700 ${Math.round(lw*5)}px system-ui,sans-serif`;x.textBaseline='bottom';x.fillText('MOVIMIENTO',x0,y0-lw);
 }
-function draw(){
+let loopId=0,lastFrameT=0;
+function kick(){loopId++;draw(loopId);}
+function draw(id){
+  if(id!==loopId)return;
   if(vid.readyState>=2&&vid.videoWidth){
-    camFrames++;
+    camFrames++;lastFrameT=performance.now();
     document.body.classList.toggle('direct',!!S.direct);
     if(S.direct){
       const f=directFilter();if(f!==lastFilter){vid.style.filter=f;lastFilter=f;}
@@ -323,10 +363,11 @@ function draw(){
     frames++;
     }
     const ow=ov.clientWidth,oh=ov.clientHeight;if(ov.width!==ow||ov.height!==oh){ov.width=ow;ov.height=oh;}
-    if(box&&armed||ovDirty){ox.clearRect(0,0,ow,oh);drawBox(ox,ow,oh);ovDirty=!!(box&&armed);}
+    const need=(armed&&(box||S.zone))||zoneDrag||zoneShowUntil>Date.now();
+    if(need||ovDirty){ox.clearRect(0,0,ow,oh);drawZone(ox,ow,oh);drawBox(ox,ow,oh);ovDirty=need;}
   }
   const now=performance.now();if(now-lastF>1000){fps=frames*1000/(now-lastF);camFps=camFrames*1000/(now-lastF);frames=0;camFrames=0;lastF=now;hud();}
-  if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(draw);else requestAnimationFrame(draw);
+  if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback(()=>draw(id));else requestAnimationFrame(()=>draw(id));
 }
 
 /* ---------- Auto ganancia ---------- */
@@ -417,7 +458,7 @@ function hud(){
 }
 
 /* ---------- Cámara y lentes ---------- */
-let stream,track,caps={},cams=[],torchOn=false;
+let stream,track,caps={},cams=[],torchOn=false,curId=null,started=false,restarting=false;
 const lensName=l=>{l=l||'';
   if(/front|frontal|delantera/i.test(l))return 'Frontal';
   if(/ultra/i.test(l))return 'Ultra gran angular 0.5×';
@@ -436,7 +477,8 @@ async function startCam(id){
     catch(e2){delete v.frameRate.min;stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});}}
   track=stream.getVideoTracks()[0];vid.srcObject=stream;await vid.play();
   if(S.fast){try{await stream.getVideoTracks()[0].applyConstraints({frameRate:{min:30,ideal:30,max:30}});}catch(e){try{await stream.getVideoTracks()[0].applyConstraints({frameRate:{exact:30}});}catch(e2){}}}
-  caps=track.getCapabilities?track.getCapabilities():{};torchOn=false;fresh=true;bg=null;
+  caps=track.getCapabilities?track.getCapabilities():{};torchOn=false;fresh=true;bg=null;lightBase=null;armAt=performance.now()+3000;
+  curId=track.getSettings().deviceId;track.onended=()=>{lastFrameT=0;};
   try{cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!skipLens(d.label));}catch(e){cams=[];}
   buildHw();buildLenses();$('#torchBtn').classList.remove('on');
 }
@@ -516,7 +558,18 @@ function buildPresets(){
 let pending=[];
 const fname=(d,ext)=>{const tag=S.label.trim().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'').slice(0,30);
   return `Nocturna_${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}_${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}${tag?'_'+tag:''}.${ext}`;};
-function addPending(file,thumbUrl){
+const DB={db:null,
+  open(){return new Promise(res=>{try{const r=indexedDB.open('nocturna',1);
+    r.onupgradeneeded=()=>{r.result.createObjectStore('files',{keyPath:'id'});r.result.createObjectStore('log',{keyPath:'id',autoIncrement:true});};
+    r.onsuccess=()=>{this.db=r.result;res(true);};r.onerror=()=>res(false);}catch(e){res(false);}});},
+  run(store,mode,fn){return new Promise(res=>{if(!this.db)return res(null);try{const t=this.db.transaction(store,mode),q=fn(t.objectStore(store));
+    t.oncomplete=()=>res(q&&'result' in q?q.result:true);t.onerror=t.onabort=()=>res(null);}catch(e){res(null);}});}
+};
+let pendingIds=[];
+function addPending(file,thumbUrl,thumbData){
+  const id=Date.now()+'-'+Math.random().toString(36).slice(2,7);
+  DB.run('files','readwrite',st=>st.put({id,blob:file,name:file.name,type:file.type,time:Date.now(),thumb:thumbData||''})).then(ok=>{if(ok===null)toast('Ojo: el teléfono no dejó respaldar el archivo, guárdalo pronto');});
+  pendingIds.push(id);
   pending.push(file);if(thumbUrl)$('#thumb').src=thumbUrl;
   $('#saveTitle').textContent=pending.length===1?'1 archivo sin guardar':pending.length+' archivos sin guardar';
   $('#saveBar').hidden=false;
@@ -525,18 +578,30 @@ function download(blob,name){const a=document.createElement('a');a.href=URL.crea
 $('#saveBtn').onclick=async()=>{
   if(!pending.length)return;const files=pending.slice();
   if(navigator.canShare&&navigator.canShare({files})){
-    try{await navigator.share({files});pending=[];$('#saveBar').hidden=true;return;}
+    try{await navigator.share({files});clearSaved(files.length);return;}
     catch(e){if(e.name==='AbortError')return;}
   }
-  files.forEach(f=>download(f,f.name));pending=[];$('#saveBar').hidden=true;toast('Guardado en Descargas / Archivos');
+  files.forEach(f=>download(f,f.name));clearSaved(files.length);toast('Guardado en Descargas / Archivos');
 };
+function clearSaved(n){
+  const ids=pendingIds.splice(0,n);pending.splice(0,n);
+  DB.run('files','readwrite',st=>{ids.forEach(i=>st.delete(i));});
+  if(pending.length){$('#saveTitle').textContent=pending.length+' archivos sin guardar';}else $('#saveBar').hidden=true;
+}
+async function restorePending(){
+  const recs=await DB.run('files','readonly',st=>st.getAll());if(!recs||!recs.length)return;
+  recs.sort((a,b)=>a.time-b.time);
+  for(const r of recs){pendingIds.push(r.id);pending.push(new File([r.blob],r.name,{type:r.type,lastModified:r.time}));if(r.thumb)$('#thumb').src=r.thumb;}
+  $('#saveTitle').textContent=pending.length===1?'1 archivo sin guardar':pending.length+' archivos sin guardar';$('#saveBar').hidden=false;
+  toast('Recuperé '+pending.length+' archivo(s) que no habías guardado');
+}
 window.addEventListener('beforeunload',e=>{if(pending.length){e.preventDefault();e.returnValue='';}});
 
 /* ---------- Foto ---------- */
 $('#shotBtn').onclick=()=>takePhoto();
 let wantShot=null;
-function takePhoto(){if(track)wantShot={d:new Date(),g:S.gps?gpsPos:null};}
-function finishPhoto({d,g}){
+function takePhoto(alarm){if(track)wantShot={d:new Date(),g:S.gps?gpsPos:null,alarm};}
+function finishPhoto({d,g,alarm}){
   const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;const x=c.getContext('2d');
   x.drawImage(cv,0,0);if(S.stamp)stamp(x,c.width,c.height,d);
   cv.style.opacity=.3;setTimeout(()=>cv.style.opacity=1,120);
@@ -545,13 +610,19 @@ function finishPhoto({d,g}){
     let bytes=new Uint8Array(await b.arrayBuffer());
     try{bytes=addExif(bytes,d,g);}catch(e){}
     const f=new File([bytes],fname(d,'jpg'),{type:'image/jpeg',lastModified:d.getTime()});
-    addPending(f,URL.createObjectURL(f));toast(g?'Foto lista (con GPS)':'Foto lista');
+    const t=document.createElement('canvas');t.width=96;t.height=96;t.getContext('2d').drawImage(c,0,0,96,96);
+    addPending(f,URL.createObjectURL(f),t.toDataURL('image/jpeg',.6));
+    logEvent(alarm?'Foto de alarma':'Foto',f.name);
+    if(alarm)notify('🚨 '+alarm,alertMsg(alarm),f);
+    else toast(g?'Foto lista (con GPS)':'Foto lista');
   },'image/jpeg',.95);
 };
 
 /* ---------- Video ---------- */
 const rc=document.createElement('canvas'),rx=rc.getContext('2d');
-let rec=null,recT=0,recD=null,chunks=[],autoRec=false;
+let rec=null,recT=0,recD=null,chunks=[],autoRec=false,splitNext=false;
+const SEG_MS=3*60*1000;
+setInterval(()=>{if(rec&&rec.state==='recording'&&Date.now()-recT>SEG_MS){splitNext=true;rec.stop();}},1000);
 $('#recBtn').onclick=()=>{if(rec){rec.stop();return;}startRec(false);};
 function startRec(auto){
   if(rec)return;
@@ -559,12 +630,14 @@ function startRec(auto){
   autoRec=auto;
   rc.width=cv.width&~1;rc.height=cv.height&~1;rx.drawImage(cv,0,0,rc.width,rc.height);
   const mime=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
-  try{rec=new MediaRecorder(rc.captureStream(30),mime?{mimeType:mime,videoBitsPerSecond:8e6}:{});}catch(e){rec=null;return toast('No se pudo iniciar la grabación');}
+  try{rec=new MediaRecorder(rc.captureStream(30),mime?{mimeType:mime,videoBitsPerSecond:2.5e6}:{});}catch(e){rec=null;return toast('No se pudo iniciar la grabación');}
   chunks=[];recD=new Date();rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
   rec.onstop=()=>{const type=rec.mimeType||'video/mp4';const ext=type.includes('mp4')?'mp4':'webm';
     const f=new File(chunks,fname(recD,ext),{type});
     const t=document.createElement('canvas');t.width=96;t.height=96;t.getContext('2d').drawImage(rc,0,0,96,96);
-    addPending(f,t.toDataURL('image/jpeg',.7));rec=null;$('#recBtn').classList.remove('on');$('#recLbl').textContent='Grabar';toast('Video listo');hud();};
+    const td=t.toDataURL('image/jpeg',.6);addPending(f,td,td);logEvent('Video',f.name+' ('+Math.round((Date.now()-recT)/1000)+' s)');
+    rec=null;$('#recBtn').classList.remove('on');$('#recLbl').textContent='Grabar';
+    if(splitNext){splitNext=false;startRec(autoRec);}else{toast('Video listo');}hud();};
   rec.start(1000);recT=Date.now();$('#recBtn').classList.add('on');$('#recLbl').textContent='Detener';if(!auto)toast('Grabando…');
 };
 
@@ -594,7 +667,7 @@ async function compassStart(){
 /* ---------- Vigilancia: alarma por movimiento ---------- */
 const MW=80,MH=60,md=document.createElement('canvas');md.width=MW;md.height=MH;
 const mdx=md.getContext('2d',{willReadFrequently:true});
-let bg=null,armed=false,armAt=0,armTimer=null,hits=0,lastMotion=0,alarmOn=false,box=null,events=0,lastEvt=null;
+let lightBase=null,lightHits=0,bg=null,armed=false,armAt=0,armTimer=null,hits=0,lastMotion=0,alarmOn=false,box=null,events=0,lastEvt=null;
 let actx=null,siren=null;
 function ensureAudio(){
   try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
@@ -613,46 +686,151 @@ function motionTick(){
   mdx.drawImage(vid,0,0,MW,MH);const d=mdx.getImageData(0,0,MW,MH).data;
   const n=MW*MH,cur=new Float32Array(n);let mean=0;
   for(let i=0;i<n;i++){const v=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];cur[i]=v;mean+=v;}
-  mean=mean/n+8;
+  const rawMean=mean/n;mean=rawMean+8;
   const b=new Float32Array(n);
   for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){let s=0,c=0;
     for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=MW||yy>=MH)continue;s+=cur[yy*MW+xx];c++;}
     b[y*MW+x]=s/c/mean;}
-  if(!bg||performance.now()<armAt){bg=b;return;}
-  const k=S.sens/100,thr=.45-.33*k,need=Math.max(3,Math.round(n*(.03-.028*k)));
+  if(!bg||performance.now()<armAt){bg=b;lightBase=rawMean;return;}
+  if(S.light){
+    if(lightBase==null)lightBase=rawMean;
+    if(rawMean>lightBase*1.6+6){lightHits++;if(lightHits>=2){lastMotion=Date.now();trigger('Luz detectada (linterna o foco)');}}
+    else{lightHits=0;lightBase+=(rawMean-lightBase)*.05;}
+  }
+  const zx0=S.zone?Math.floor(S.zone[0]*MW):0,zy0=S.zone?Math.floor(S.zone[1]*MH):0,zx1=S.zone?Math.ceil(S.zone[2]*MW):MW,zy1=S.zone?Math.ceil(S.zone[3]*MH):MH;
+  const area=Math.max(1,(zx1-zx0)*(zy1-zy0)),k=S.sens/100,thr=.45-.33*k,need=Math.max(3,Math.round(area*(.03-.028*k)));
   let cnt=0,x0=MW,y0=MH,x1=-1,y1=-1;
-  for(let i=0;i<n;i++)if(Math.abs(b[i]-bg[i])>thr){cnt++;const x=i%MW,y=(i/MW)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+  for(let y=zy0;y<zy1;y++)for(let x=zx0;x<zx1;x++){const i=y*MW+x;if(Math.abs(b[i]-bg[i])>thr){cnt++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
   const moving=cnt>=need;hits=moving?hits+1:0;
   const r=moving?.02:.15;for(let i=0;i<n;i++)bg[i]+=(b[i]-bg[i])*r;
   const now=Date.now();
   if(moving)box=[x0/MW,y0/MH,(x1+1)/MW,(y1+1)/MH];else if(now-lastMotion>1500)box=null;
-  if(hits>=2){lastMotion=now;trigger();}
+  if(hits>=2){lastMotion=now;trigger('Movimiento detectado');}
   if(alarmOn&&now-lastMotion>S.recSecs*1000)calm();
 }
 setInterval(motionTick,200);
-function trigger(){
+function trigger(reason){
   if(alarmOn)return;
   alarmOn=true;events++;lastEvt=new Date();
+  $('#alarm b').textContent='¡'+reason+'!';
   $('#alarmTime').textContent=fmtDate(lastEvt)+(S.siren?'':' · alarma silenciosa');$('#alarm').hidden=false;
+  $('#blackout').hidden=true;
   sirenOn();if(navigator.vibrate)navigator.vibrate([600,200,600,200,600]);
-  if(S.alarmPhoto)takePhoto();
+  logEvent('ALARMA: '+reason,'');
+  if(S.alarmPhoto)takePhoto(reason);else notify('🚨 '+reason,alertMsg(reason));
   if(S.alarmRec&&!rec)startRec(true);
   hud();
 }
-function calm(){alarmOn=false;sirenOff();if(rec&&autoRec)rec.stop();$('#alarm').hidden=true;}
-function disarm(){clearInterval(armTimer);armTimer=null;armed=false;calm();box=null;
-  $('#armBtn').classList.remove('on');$('#armLbl').textContent='Vigilar';toast('Vigilancia desactivada');hud();}
+function calm(){alarmOn=false;sirenOff();if(rec&&autoRec)rec.stop();$('#alarm').hidden=true;if(armed&&S.black)$('#blackout').hidden=false;}
+function disarm(){const was=armed;clearInterval(armTimer);armTimer=null;armed=false;calm();box=null;grav0=null;
+  $('#blackout').hidden=true;$('#armBtn').classList.remove('on');$('#armLbl').textContent='Vigilar';toast('Vigilancia desactivada');
+  if(was)logEvent('Vigilancia desactivada',events+' alerta(s)');hud();}
+let holdT=null,justDisarmed=false;
+$('#armBtn').addEventListener('pointerdown',()=>{if(armed)holdT=setTimeout(()=>{justDisarmed=true;disarm();},1500);});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>$('#armBtn').addEventListener(ev,()=>clearTimeout(holdT)));
+/* celular movido (antirrobo) */
+let grav0=null,motionOn=false;
+function onMotion(e){
+  if(!armed||!S.tamper||performance.now()<armAt)return;
+  const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;
+  const v=[g.x,g.y,g.z];if(!grav0){grav0=v;return;}
+  const dot=v[0]*grav0[0]+v[1]*grav0[1]+v[2]*grav0[2],m=Math.hypot(...v)*Math.hypot(...grav0)||1;
+  const ang=Math.acos(Math.max(-1,Math.min(1,dot/m)))*57.3,jolt=Math.abs(Math.hypot(...v)-9.81);
+  if(ang>12||jolt>4){lastMotion=Date.now();trigger('Movieron el celular');grav0=v;}
+}
+async function motionStart(){
+  if(motionOn)return;
+  try{if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){if(await DeviceMotionEvent.requestPermission()!=='granted')return;}}catch(e){return;}
+  motionOn=true;window.addEventListener('devicemotion',onMotion);
+}
 $('#armBtn').onclick=()=>{
-  if(armed||armTimer)return disarm();
+  if(justDisarmed){justDisarmed=false;return;}
+  if(armTimer){clearInterval(armTimer);armTimer=null;$('#armBtn').classList.remove('on');$('#armLbl').textContent='Vigilar';return toast('Cancelado');}
+  if(armed)return toast('Para desactivar, mantén presionado el botón 2 segundos');
   if(!track)return;
+  if(S.tamper)motionStart();
   ensureAudio();let n=10;
   $('#armBtn').classList.add('on');$('#armLbl').textContent=n+' s';
   toast('La vigilancia empieza en 10 s. Deja el celular fijo y aléjate.');
   armTimer=setInterval(()=>{n--;$('#armLbl').textContent=n+' s';
-    if(n<=0){clearInterval(armTimer);armTimer=null;armed=true;bg=null;hits=0;events=0;lastEvt=null;armAt=performance.now()+2000;
-      $('#armLbl').textContent='Vigilando';toast('Vigilancia activa');beep();hud();}},1000);
+    if(n<=0){clearInterval(armTimer);armTimer=null;armed=true;bg=null;hits=0;events=0;lastEvt=null;grav0=null;armAt=performance.now()+2000;
+      $('#armLbl').textContent='Vigilando';toast('Vigilancia activa');beep();hud();
+      logEvent('Vigilancia activada',S.zone?'zona marcada':'toda la imagen');
+      if(S.black)setTimeout(()=>{if(armed&&!alarmOn)$('#blackout').hidden=false;},3000);}},1000);
 };
 $('#sirenStop').onclick=()=>{sirenOff();$('#alarm').hidden=true;};
+
+/* ---------- Avisos remotos (ntfy) ---------- */
+let lastNotify=0;
+const mapsLink=()=>gpsPos?`https://maps.google.com/?q=${gpsPos.latitude.toFixed(6)},${gpsPos.longitude.toFixed(6)}`:'';
+const alertMsg=r=>[r+' · '+fmtDate(new Date()),S.label.trim(),gpsPos?'Ubicación: '+mapsLink():'',heading!=null&&S.compass?'Cámara apuntando: '+headText():''].filter(Boolean).join('\n');
+async function notify(title,msg,blob,force){
+  if(!S.notify&&!force)return false;
+  if(!force){if(Date.now()-lastNotify<45000)return false;lastNotify=Date.now();}
+  const q=new URLSearchParams({title,message:msg,priority:'5',tags:'rotating_light'});
+  const ml=mapsLink();if(ml)q.set('click',ml);
+  try{
+    let r;
+    if(blob){q.set('filename',blob.name||'alerta.jpg');r=await fetch('https://ntfy.sh/'+S.topic+'?'+q,{method:'PUT',body:blob});}
+    else r=await fetch('https://ntfy.sh/'+S.topic+'?'+q,{method:'POST',body:msg});
+    if(!r.ok)throw new Error(r.status);
+    logEvent('Aviso enviado a otro celular',title);return true;
+  }catch(e){logEvent('Aviso NO enviado (sin señal)',title);return false;}
+}
+$('#topic').value=S.topic;
+$('#topicCopy').onclick=async()=>{try{await navigator.clipboard.writeText(S.topic);toast('Tema copiado');}catch(e){$('#topic').select();toast('Mantén presionado el texto para copiarlo');}};
+$('#notifyTest').onclick=async()=>{toast('Enviando…');const ok=await notify('✅ Prueba Visión Nocturna','Si ves esto, los avisos funcionan.\n'+fmtDate(new Date()),null,true);toast(ok?'Aviso de prueba enviado':'No se pudo enviar: revisa la señal');};
+
+/* ---------- Registro de eventos ---------- */
+async function logEvent(type,detail){
+  const d=new Date();
+  await DB.run('log','readwrite',st=>st.add({t:d.getTime(),type,detail:detail||'',lat:gpsPos?gpsPos.latitude:null,lon:gpsPos?gpsPos.longitude:null,acc:gpsPos?Math.round(gpsPos.accuracy):null,head:heading!=null?Math.round(heading):null,label:S.label.trim()}));
+  logCount();
+}
+async function logCount(){const n=await DB.run('log','readonly',st=>st.count());$('#logInfo').textContent=n?n+' evento(s) anotados.':'Sin eventos.';}
+$('#logExport').onclick=async()=>{
+  const rows=await DB.run('log','readonly',st=>st.getAll());if(!rows||!rows.length)return toast('El registro está vacío');
+  const esc=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lines=[['Fecha','Hora','Evento','Detalle','Latitud','Longitud','Precisión (m)','Rumbo (°)','Lugar','Mapa'].map(esc).join(';')];
+  for(const r of rows){const d=new Date(r.t);lines.push([`${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()}`,`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`,r.type,r.detail,r.lat??'',r.lon??'',r.acc??'',r.head??'',r.label,r.lat!=null?`https://maps.google.com/?q=${r.lat},${r.lon}`:''].map(esc).join(';'));}
+  const d=new Date(),f=new File(['\ufeff'+lines.join('\r\n')],`Registro_${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}_${p2(d.getHours())}-${p2(d.getMinutes())}.csv`,{type:'text/csv'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return;}catch(e){if(e.name==='AbortError')return;}}
+  download(f,f.name);
+};
+let clearArm=0;
+$('#logClear').onclick=async()=>{if(Date.now()-clearArm>4000){clearArm=Date.now();return toast('Toca de nuevo para confirmar el borrado');}
+  await DB.run('log','readwrite',st=>st.clear());logCount();toast('Registro borrado');};
+
+/* ---------- Zona de vigilancia ---------- */
+const zoneInfo=()=>{$('#zoneInfo').textContent=S.zone?'Zona vigilada: solo el recuadro amarillo.':'Zona vigilada: toda la imagen.';};
+$('#zoneBtn').onclick=()=>{zoneMode=true;$('#panel').classList.remove('open');toast('Arrastra el dedo sobre la zona que quieres vigilar');};
+$('#zoneClr').onclick=()=>{S.zone=null;save();zoneInfo();ovDirty=true;toast('Se vigila toda la imagen');};
+
+/* ---------- Pantalla negra ---------- */
+$('#blackout').onclick=()=>{$('#blackout').hidden=true;setTimeout(()=>{if(armed&&S.black&&!alarmOn)$('#blackout').hidden=false;},15000);};
+
+/* ---------- Recuperación automática de la cámara ---------- */
+let hiddenAt=0;
+setInterval(async()=>{
+  if(!started||restarting||document.hidden)return;
+  const dead=!track||track.readyState==='ended'||performance.now()-lastFrameT>4000;
+  if(!dead)return;
+  restarting=true;
+  try{await startCam(curId);kick();toast('Cámara recuperada');logEvent('Cámara reconectada','');}catch(e){}
+  restarting=false;
+},2500);
+document.addEventListener('visibilitychange',()=>{
+  if(!started)return;
+  if(document.hidden){
+    hiddenAt=Date.now();
+    if(armed){logEvent('VIGILANCIA INTERRUMPIDA','app en segundo plano o pantalla bloqueada');
+      if(S.notify&&navigator.sendBeacon){const q=new URLSearchParams({title:'⚠️ Vigilancia interrumpida',priority:'4',tags:'warning'});
+        navigator.sendBeacon('https://ntfy.sh/'+S.topic+'?'+q,'La app dejó de vigilar a las '+fmtDate(new Date())+'. '+S.label.trim());}}
+  }else if(hiddenAt){
+    const m=Math.round((Date.now()-hiddenAt)/60000);hiddenAt=0;
+    if(armed){bg=null;armAt=performance.now()+3000;logEvent('Vigilancia reanudada',m+' min sin vigilar');toast(m?`Ojo: estuvo ${m} min sin vigilar`:'Vigilancia reanudada');}
+  }
+});
 
 /* ---------- Botones ---------- */
 $('#torchBtn').onclick=async()=>{
@@ -674,6 +852,10 @@ bindSw('#compassSw','compass',v=>{if(v)compassStart();});
 bindSw('#sirenSw','siren',v=>{if(v)ensureAudio();else sirenOff();});
 bindSw('#alarmRecSw','alarmRec');
 bindSw('#alarmPhotoSw','alarmPhoto');
+bindSw('#lightSw','light');
+bindSw('#tamperSw','tamper',v=>{if(v)motionStart();});
+bindSw('#blackSw','black',v=>{if(!v)$('#blackout').hidden=true;});
+bindSw('#notifySw','notify',v=>{if(v)toast('Ahora instala ntfy en el otro celular y prueba el aviso');});
 bindSw('#directSw','direct',v=>{fresh=true;toast(v?'Modo directo: máxima velocidad':'Modo procesado: más limpio, más lento');});
 bindSw('#fastSw','fast',async()=>{accW=0;if(track){try{await startCam(track.getSettings().deviceId);}catch(e){toast('No se pudo reiniciar la cámara');}}toast(S.fast?'Modo rápido activado':'Modo máxima calidad (más lento)');});
 bindSw('#gpsSw','gps',v=>{if(v)gpsStart();else gpsStop();});
@@ -686,11 +868,20 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 /* ---------- Gestos ---------- */
 const pts=new Map();let pinch0=0,zoom0=1,lastTap=0,moved=false;
-cv.addEventListener('pointerdown',e=>{pts.set(e.pointerId,[e.clientX,e.clientY]);moved=false;
+cv.addEventListener('pointerdown',e=>{
+  if(zoneMode){const [u,v]=toVid(e.clientX,e.clientY,cv.clientWidth,cv.clientHeight);zoneDrag=[u,v,u,v];zone0=[u,v];return;}
+  pts.set(e.pointerId,[e.clientX,e.clientY]);moved=false;
   if(pts.size===2){const [a,b]=[...pts.values()];pinch0=Math.hypot(a[0]-b[0],a[1]-b[1]);zoom0=S.zoom;}});
-cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);
+cv.addEventListener('pointermove',e=>{
+  if(zoneMode&&zoneDrag){const [u,v]=toVid(e.clientX,e.clientY,cv.clientWidth,cv.clientHeight);zoneDrag=[Math.min(zone0[0],u),Math.min(zone0[1],v),Math.max(zone0[0],u),Math.max(zone0[1],v)];return;}
+  if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);
   if(pts.size===2&&pinch0){const [a,b]=[...pts.values()];S.zoom=Math.min(8,Math.max(1,zoom0*Math.hypot(a[0]-b[0],a[1]-b[1])/pinch0));syncSw('zoom');moved=true;}});
-const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch0=0;
+let zone0=null;
+const up=e=>{
+  if(zoneMode&&zoneDrag){const z=zoneDrag;zoneDrag=null;zoneMode=false;
+    if((z[2]-z[0])>.05&&(z[3]-z[1])>.05){S.zone=z;save();zoneInfo();zoneShowUntil=Date.now()+4000;bg=null;toast('Zona marcada: solo se vigila el recuadro amarillo');}
+    else toast('Zona muy pequeña, vuelve a intentarlo desde Ajustes');return;}
+  pts.delete(e.pointerId);if(pts.size<2)pinch0=0;
   if(pts.size===0&&!moved&&e.type==='pointerup'){const now=Date.now();
     if($('#panel').classList.contains('open'))$('#panel').classList.remove('open');
     else if(now-lastTap<300){S.zoom=1;syncSw('zoom');document.body.classList.remove('hide-ui');}
@@ -699,7 +890,10 @@ const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch0=0;
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 
 /* ---------- Inicio ---------- */
-buildModes();buildPresets();buildSw();syncAuto();
+buildModes();buildPresets();buildSw();syncAuto();zoneInfo();
+DB.open().then(()=>{restorePending();logCount();});
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('#goBtn').onclick=async()=>{
   compassStart();ensureAudio();
   const err=$('#startErr');err.textContent='';
@@ -707,7 +901,7 @@ $('#goBtn').onclick=async()=>{
     if(!window.isSecureContext||!navigator.mediaDevices)throw new Error('La cámara solo funciona si abres esta página con una dirección https://');
     if(!pDisp)glInit();
     await startCam();await pickMainLens();
-    $('#start').remove();gpsStart();wake();draw();
+    $('#start').remove();started=true;gpsStart();wake();kick();
   }catch(e){err.textContent=(e.name==='NotAllowedError')?'Debes permitir el acceso a la cámara: Ajustes del iPhone → Apps → Safari → Cámara → Permitir.':(e.message||String(e));}
 };
 }
